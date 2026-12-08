@@ -1,0 +1,12 @@
+# PC (Python)
+__pycache__/
+*.pyc
+.venv/
+pc/build/
+pc/dist/
+*.spec
+
+# Android
+local.properties
+*.apk
+*.aab
