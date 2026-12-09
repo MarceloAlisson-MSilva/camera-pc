@@ -1,0 +1,27 @@
+# CameraPC
+
+Transforma um celular Android em webcam para o computador com Windows, sem marca d'água, sem anúncios e sem planos pagos.
+
+Projeto pessoal, de uso próprio e sem fins lucrativos.
+
+## O que é
+
+O CameraPC é formado por dois programas que trabalham juntos: um aplicativo Android, que captura a câmera do celular e transmite o vídeo pela rede, e um receptor para Windows, que recebe esse vídeo e o apresenta ao sistema como uma webcam virtual. Assim, a câmera do celular pode ser escolhida em programas como Zoom, Google Meet, Discord e outros.
+
+A transmissão funciona pelo Wi-Fi, com celular e computador na mesma rede, ou pelo cabo USB.
+
+## Funcionalidades
+
+- Transmissão da câmera traseira ou frontal, com troca durante o uso.
+- Transmissão em segundo plano: continua funcionando com a tela do celular apagada ou com o app fechado, por meio de um serviço em primeiro plano com notificação e botão para parar.
+- Rotação da imagem: horizontal ou vertical, com opção de inverter 180°.
+- Receptor com janela própria, que memoriza o último IP usado e permite escolher a resolução, inclusive em formato vertical, e espelhar a imagem.
+- Reconexão automática caso o sinal seja interrompido.
+- O app mostra o IP do celular na tela e só processa o vídeo quando há alguém assistindo, o que economiza bateria.
+
+## Próximos passos
+
+- Transmissão em H.264 para melhorar a qualidade e reduzir a latência.
+- Descoberta automática do celular na rede, sem digitar o IP.
+- Envio do áudio do microfone.
+- Proteção por senha.

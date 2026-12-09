@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.Surface
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
@@ -30,6 +31,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var info: TextView
     private lateinit var startStop: Button
     private var preview: Preview? = null
+    private val prefs by lazy { getSharedPreferences("camerapc", MODE_PRIVATE) }
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -39,6 +41,10 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        // lembra as últimas escolhas (câmera e orientação)
+        CameraService.targetRotation = prefs.getInt("rotation", Surface.ROTATION_90)
+        CameraService.useBackCamera = prefs.getBoolean("back", true)
 
         previewView = PreviewView(this)
         info = TextView(this).apply {
@@ -50,6 +56,15 @@ class MainActivity : AppCompatActivity() {
             text = "Trocar câmera"
             setOnClickListener { onSwitchCamera() }
         }
+        val orientBtn = Button(this).apply {
+            text = "Horizontal/Vertical"
+            // ROTATION_0..3 = 0..3: xor 1 alterna entre vertical (0) e horizontal (1), e entre 2 e 3
+            setOnClickListener { applyRotation(CameraService.targetRotation xor 1) }
+        }
+        val flipBtn = Button(this).apply {
+            text = "Inverter 180°"
+            setOnClickListener { applyRotation((CameraService.targetRotation + 2) % 4) }
+        }
         val batteryBtn = Button(this).apply {
             text = "Bateria: não otimizar"
             setOnClickListener {
@@ -57,13 +72,19 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(switchBtn)
+            addView(orientBtn)
+            addView(flipBtn)
+        }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0x99000000.toInt())
             setPadding(24, 16, 24, 16)
             addView(info)
             addView(startStop)
-            addView(switchBtn)
+            addView(row)
             addView(batteryBtn)
         }
 
@@ -123,6 +144,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun onSwitchCamera() {
         CameraService.useBackCamera = !CameraService.useBackCamera
+        prefs.edit().putBoolean("back", CameraService.useBackCamera).apply()
         if (CameraService.running) {
             startService(Intent(this, CameraService::class.java).setAction(CameraService.ACTION_SWITCH))
         } else if (hasCamera()) {
@@ -130,14 +152,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyRotation(newRotation: Int) {
+        CameraService.targetRotation = newRotation
+        prefs.edit().putInt("rotation", newRotation).apply()
+        if (CameraService.running) {
+            startService(Intent(this, CameraService::class.java).setAction(CameraService.ACTION_ROTATE))
+        }
+        updateInfo()
+    }
+
+    private fun orientationLabel(): String = when (CameraService.targetRotation) {
+        Surface.ROTATION_90 -> "Horizontal"
+        Surface.ROTATION_270 -> "Horizontal (invertida)"
+        Surface.ROTATION_0 -> "Vertical"
+        else -> "Vertical (invertida)"
+    }
+
+    private fun updateInfo() {
+        info.text = if (CameraService.running) {
+            "Transmitindo.\nIP no PC: ${localIp()}\nImagem: ${orientationLabel()}"
+        } else {
+            "IP no PC: ${localIp()}\nImagem: ${orientationLabel()}\nToque em Iniciar para transmitir."
+        }
+    }
+
     private fun refresh() {
         val running = CameraService.running
         startStop.text = if (running) "Parar transmissão" else "Iniciar transmissão"
-        info.text = if (running) {
-            "Transmitindo.\nIP no PC: ${localIp()}\n"
-        } else {
-            "IP no PC: ${localIp()}\nToque em Iniciar para transmitir."
-        }
+        updateInfo()
         if (running) unbindPreview() else if (hasCamera()) bindPreview()
     }
 
