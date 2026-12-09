@@ -20,7 +20,14 @@ from pyvirtualcam import PixelFormat
 
 CONFIG_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "CameraPC")
 CONFIG_FILE = os.path.join(CONFIG_DIR, "config.json")
-RESOLUTIONS = {"1280x720": (1280, 720), "1920x1080": (1920, 1080), "854x480": (854, 480)}
+RESOLUTIONS = {
+    "Automático (segue a orientação)": None,
+    "1280x720 (horizontal)": (1280, 720),
+    "720x1280 (vertical)": (720, 1280),
+    "1920x1080 (horizontal)": (1920, 1080),
+    "1080x1920 (vertical)": (1080, 1920),
+}
+DEFAULT_RES = "Automático (segue a orientação)"
 
 
 def letterbox(frame, width, height):
@@ -36,32 +43,42 @@ def letterbox(frame, width, height):
     return canvas
 
 
-def run_stream(ip, port, width, height, fps, flip, stop_event, say):
+def auto_size(frame):
+    h, w = frame.shape[:2]
+    return (720, 1280) if h > w else (1280, 720)
+
+
+def run_stream(ip, port, size, fps, flip, stop_event, say):
     url = f"http://{ip}:{port}/"
+    cam = None
     try:
-        with pyvirtualcam.Camera(width=width, height=height, fps=fps, fmt=PixelFormat.BGR) as cam:
+        while not stop_event.is_set():
+            say(f"Conectando a {ip}...")
+            cap = cv2.VideoCapture(url)
+            if not cap.isOpened():
+                say("Sem conexão com o celular. Tentando de novo...")
+                stop_event.wait(2)
+                continue
+            say("Transmitindo! Escolha 'OBS Virtual Camera' no seu programa.")
             while not stop_event.is_set():
-                say(f"Conectando a {ip}...")
-                cap = cv2.VideoCapture(url)
-                if not cap.isOpened():
-                    say("Sem conexão com o celular. Tentando de novo...")
-                    stop_event.wait(2)
-                    continue
-                say("Transmitindo! Escolha 'OBS Virtual Camera' no seu programa.")
-                while not stop_event.is_set():
-                    ok, frame = cap.read()
-                    if not ok:
-                        break
-                    if flip:
-                        frame = cv2.flip(frame, 1)
-                    cam.send(letterbox(frame, width, height))
-                cap.release()
-                if not stop_event.is_set():
-                    say("Conexão perdida. Reconectando...")
-                    stop_event.wait(1)
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                if cam is None:
+                    width, height = size or auto_size(frame)
+                    cam = pyvirtualcam.Camera(width=width, height=height, fps=fps, fmt=PixelFormat.BGR)
+                if flip:
+                    frame = cv2.flip(frame, 1)
+                cam.send(letterbox(frame, cam.width, cam.height))
+            cap.release()
+            if not stop_event.is_set():
+                say("Conexão perdida. Reconectando...")
+                stop_event.wait(1)
     except Exception as e:
         say(f"Erro: {e}\nConfira se o OBS Studio está instalado.")
     finally:
+        if cam is not None:
+            cam.close()
         say("Parado.", finished=True)
 
 
@@ -76,7 +93,8 @@ class App(tk.Tk):
 
         cfg = self.load_config()
         self.ip = tk.StringVar(value=cfg.get("ip", ""))
-        self.res = tk.StringVar(value=cfg.get("res", "1280x720"))
+        res = cfg.get("res")
+        self.res = tk.StringVar(value=res if res in RESOLUTIONS else DEFAULT_RES)
         self.flip = tk.BooleanVar(value=cfg.get("flip", False))
 
         pad = {"padx": 12, "pady": 6}
@@ -88,7 +106,7 @@ class App(tk.Tk):
 
         ttk.Label(frm, text="Resolução:").grid(row=2, column=0, sticky="w")
         ttk.Combobox(frm, textvariable=self.res, values=list(RESOLUTIONS), state="readonly",
-                     width=22).grid(row=3, column=0, sticky="we", pady=(2, 8))
+                     width=30).grid(row=3, column=0, sticky="we", pady=(2, 8))
 
         ttk.Checkbutton(frm, text="Espelhar imagem", variable=self.flip).grid(row=4, column=0, sticky="w")
 
@@ -141,11 +159,11 @@ class App(tk.Tk):
             self.status.set("Digite o IP que aparece no app do celular.")
             return
         self.save_config()
-        width, height = RESOLUTIONS[self.res.get()]
+        size = RESOLUTIONS[self.res.get()]
         self.stop_event = threading.Event()
         self.worker = threading.Thread(
             target=run_stream,
-            args=(ip, 8080, width, height, 30, self.flip.get(), self.stop_event, self.say),
+            args=(ip, 8080, size, 30, self.flip.get(), self.stop_event, self.say),
             daemon=True,
         )
         self.worker.start()

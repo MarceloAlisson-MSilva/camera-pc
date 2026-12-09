@@ -13,6 +13,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
 import android.util.Size
+import android.view.Surface
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -34,6 +35,7 @@ class CameraService : LifecycleService() {
         const val ACTION_START = "com.example.camerapc.START"
         const val ACTION_STOP = "com.example.camerapc.STOP"
         const val ACTION_SWITCH = "com.example.camerapc.SWITCH"
+        const val ACTION_ROTATE = "com.example.camerapc.ROTATE"
         const val PORT = 8080
         private const val CHANNEL_ID = "stream"
         private const val NOTIF_ID = 1
@@ -44,6 +46,10 @@ class CameraService : LifecycleService() {
 
         @Volatile
         var useBackCamera = true
+
+        /** Surface.ROTATION_0/90/180/270 (0..3). 90 = horizontal, 0 = vertical. */
+        @Volatile
+        var targetRotation = Surface.ROTATION_90
 
         /** A tela avisa o serviço quando quer ser notificada de mudanças (iniciou/parou). */
         var onStateChanged: (() -> Unit)? = null
@@ -60,6 +66,9 @@ class CameraService : LifecycleService() {
         when (intent?.action) {
             ACTION_STOP -> stopStreaming()
             ACTION_SWITCH -> if (running) bindCamera()
+            ACTION_ROTATE -> {
+                analysis?.targetRotation = targetRotation
+            }
             else -> startStreaming()
         }
         return START_NOT_STICKY
@@ -98,6 +107,7 @@ class CameraService : LifecycleService() {
                         )
                         .build()
                 )
+                .setTargetRotation(targetRotation)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
 
